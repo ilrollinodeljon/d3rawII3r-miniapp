@@ -36,7 +36,6 @@ export default function CartPage() {
   const isDelivery = delivery === 'delivery_pavia';
   const deliveryMethod = DELIVERY_METHODS.find(d => d.id === delivery);
   const courierObj = deliveryMethod?.couriers?.find(c => c.id === courier);
-  const user = window.Telegram?.WebApp?.initDataUnsafe?.user;
 
   const cartValidation = validateCart();
 
@@ -72,15 +71,10 @@ export default function CartPage() {
     setLocating(true);
     setError('');
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
+      (pos) => {
         const { latitude: lat, longitude: lng } = pos.coords;
-        let label = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-        try {
-          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`);
-          const d = await r.json();
-          label = d.display_name?.split(',').slice(0, 3).join(', ') || label;
-        } catch {}
-        setLocation({ lat, lng, label });
+        // No reverse-geocoding: coordinates never leave the device except to our Worker.
+        setLocation({ lat, lng, label: `${lat.toFixed(5)}, ${lng.toFixed(5)}` });
         setLocating(false);
         window.Telegram?.WebApp?.HapticFeedback?.impactOccurred('light');
       },
@@ -170,7 +164,7 @@ export default function CartPage() {
       // success haptic, and emptied cart as someone whose order went
       // through. That's what was making every send failure invisible.
       await sendOrderToTelegram({
-        user, cart, total: finalTotal,
+        cart, total: finalTotal,
         subtotal,
         discountCode: appliedDiscount?.code || discount,
         discountAmount,
@@ -193,10 +187,7 @@ export default function CartPage() {
         date: new Date().toISOString(),
         status: 'In attesa',
         delivery,
-        address,
-        preferredDate,
         payment,
-        user: user ? { id: user.id, first_name: user.first_name, username: user.username } : null,
       };
       addOrder(newOrder);
 

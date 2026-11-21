@@ -9,6 +9,22 @@ const PROMO_CODES = {
   "PRIMO10":   { type: "percent", value: 10, description: "10% primo ordine" },
 };
 
+// ── Privacy: what is allowed to be saved in Telegram CloudStorage ─────
+// Addresses, phone numbers, notes and user identity stay in memory only.
+const MAX_SAVED_ORDERS = 10; // CloudStorage values are capped at 4096 chars
+const stripOrder = (o) => ({
+  id: o.id, date: o.date, status: o.status,
+  total: o.total, subtotal: o.subtotal,
+  delivery: o.delivery, payment: o.payment,
+  discount: o.discount ? { code: o.discount.code, amount: o.discount.amount } : null,
+  cart: (o.cart || []).map(i => ({
+    productId: i.productId, name: i.name, emoji: i.emoji,
+    qty: i.qty ?? i.grams, grams: i.qty ?? i.grams,
+    unit: i.unit, strain: i.strain || null,
+  })),
+});
+const stripCheckout = ({ address, notes, preferredDate, ...safe } = {}) => safe;
+
 export const useStore = create((set, get) => ({
   cart: [],
   orders: [],
@@ -62,16 +78,28 @@ export const useStore = create((set, get) => ({
 
   loadAllData: () => {
     get().loadFromCloud('cart',           [],                   (d) => set({ cart: d.filter(inStock) }));
-    get().loadFromCloud('orders',         [],                   (d) => set({ orders: d }));
+    get().loadFromCloud('orders', [], (d) => {
+      const arr   = Array.isArray(d) ? d : [];
+      const clean = arr.slice(0, MAX_SAVED_ORDERS).map(stripOrder);
+      set({ orders: clean });
+      // one-time purge of PII saved by older versions
+      if (arr.some(o => o && (o.address || o.user))) get().saveToCloud('orders', clean);
+    });
     get().loadFromCloud('notifications',  get().notifications,  (d) => set({ notifications: d }));
-    get().loadFromCloud('checkoutData',   get().checkoutData,   (d) => set({ checkoutData: d }));
+    get().loadFromCloud('checkoutData', get().checkoutData, (d) => {
+      if (!d || typeof d !== 'object') return;
+      set(s => ({ checkoutData: { ...s.checkoutData, ...stripCheckout(d) } }));
+      // one-time purge of PII saved by older versions
+      if (d.address || d.notes) get().saveToCloud('checkoutData', stripCheckout(get().checkoutData));
+    });
     get().loadFromCloud('referralStats',  get().referralStats,  (d) => set({ referralStats: d }));
     get().loadFromCloud('balance',        0,                    (d) => set({ balance: d }));
   },
 
   updateCheckoutData: (newData) => {
     set(state => ({ checkoutData: { ...state.checkoutData, ...newData } }));
-    get().saveToCloud('checkoutData', get().checkoutData);
+    // address / notes / preferredDate stay in memory for this session only
+    get().saveToCloud('checkoutData', stripCheckout(get().checkoutData));
   },
 
   // ── Discount logic ──────────────────────────────────────────────────
@@ -265,7 +293,7 @@ export const useStore = create((set, get) => ({
   },
 
   addOrder: (order) => {
-    set(state => ({ orders: [order, ...state.orders] }));
+    set(state => ({ orders: [stripOrder(order), ...state.orders].slice(0, MAX_SAVED_ORDERS) }));
     get().saveToCloud('orders', get().orders);
   },
 
