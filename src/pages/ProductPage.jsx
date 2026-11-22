@@ -47,6 +47,8 @@ export default function ProductPage({ product: p, onBack }) {
 
   const [mediaIndex, setMediaIndex] = useState(initialIndex);
   const current = mediaList[mediaIndex] ?? { type: 'image', url: '' };
+  // shown while the video is still downloading
+  const posterUrl = mediaList.find(m => m.type === 'image')?.url;
 
   // Telegram Back Button
   useEffect(() => {
@@ -145,7 +147,7 @@ export default function ProductPage({ product: p, onBack }) {
         onTouchEnd={onTouchEnd}
       >
         {current.type === 'video' ? (
-          <video 
+          <video poster={posterUrl} 
             ref={videoRef} 
             key={current.url} 
             playsInline 
